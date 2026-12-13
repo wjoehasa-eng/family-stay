@@ -1,5 +1,5 @@
 /* 가족 숙소 아카이브 — service worker (앱 껍데기만 캐시, 지도 타일·시트는 네트워크) */
-var CACHE = 'family-stay-v1';
+var CACHE = 'family-stay-v2';
 var ASSETS = [
   './',
   './index.html',
