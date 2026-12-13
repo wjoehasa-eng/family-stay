@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가족 숙소 아카이브</title>
+<meta name="description" content="겨울방학 평일, 4인 가족 기준 저가 숙소를 지도에서 찾고 찜·방문 기록을 남기는 아카이브.">
+<meta name="theme-color" content="#F2F4F6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#F2F4F6; --card:#FFFFFF; --ink:#191F28; --sub:#6B7684; --muted:#8B95A1;
+    --line:#E5E8EB; --line-2:#EEF1F4;
+    --blue:#3182F6; --blue-soft:#E8F0FE;
+    --green:#0E9F6E; --green-soft:#E4F7EF;
+    --orange:#E8790C; --orange-soft:#FEF1E3;
+    --coral:#FF6B4A; --coral-soft:#FFEDE9;
+    --radius:20px; --shadow:0 2px 10px rgba(25,31,40,.06);
+    --toss-font:-apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--toss-font);
+    font-size:15px; line-height:1.45; letter-spacing:-.01em;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+  a{color:inherit;text-decoration:none}
+  input,select,textarea{font-family:inherit;font-size:15px;color:var(--ink)}
+  .hidden{display:none !important}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:500;
+    display:flex; align-items:center; gap:10px;
+    max-width:784px; margin:0 auto;
+    padding:14px 16px 12px;
+    background:rgba(242,244,246,.92);
+    backdrop-filter:saturate(160%) blur(12px);
+    -webkit-backdrop-filter:saturate(160%) blur(12px);
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+  .brand-logo{
+    width:38px;height:38px;border-radius:12px;flex:none;
+    background:var(--green); color:#fff; display:grid;place-items:center;font-size:19px;
+    box-shadow:0 3px 8px rgba(14,159,110,.25);
+  }
+  .brand>div{min-width:0}
+  .brand h1{font-size:18px;font-weight:800;margin:0;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand p{margin:1px 0 0;font-size:11.5px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .top-actions{display:flex;align-items:center;gap:6px;flex:none}
+  .icon-btn{
+    width:38px;height:38px;border-radius:12px;background:var(--card);border:1px solid var(--line);
+    display:grid;place-items:center;font-size:16px;box-shadow:var(--shadow);
+  }
+  .icon-btn:active{transform:scale(.96)}
+  .sync-chip{
+    display:flex;align-items:center;gap:6px;height:38px;padding:0 11px;border-radius:12px;
+    background:var(--card);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--sub);
+    box-shadow:var(--shadow);max-width:150px;
+  }
+  .sync-chip span.lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{width:7px;height:7px;border-radius:50%;background:#F0B429;flex:none;box-shadow:0 0 0 3px rgba(240,180,41,.15)}
+  .dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(14,159,110,.15)}
+  .dot.off{background:#B0B8C1;box-shadow:none}
+
+  /* ---------- layout ---------- */
+  main{max-width:760px;margin:0 auto;padding:0 12px 40px}
+  .map-card{
+    position:relative;background:var(--card);border-radius:var(--radius);overflow:hidden;
+    border:1px solid var(--line);box-shadow:var(--shadow);
+  }
+  #map{height:clamp(230px,38vh,360px);width:100%;background:#E9EDF0;z-index:1}
+  .map-fallback{
+    position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+    color:var(--muted);font-size:13px;padding:24px;background:#EDF0F3;
+  }
+  .map-legend{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:7px 12px;background:var(--card);border-top:1px solid var(--line-2);
+    font-size:10.5px;font-weight:700;color:var(--sub)
+  }
+  .map-legend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:3px;vertical-align:-1px}
+  .map-legend b{font-weight:700;margin-right:6px;display:inline-flex;align-items:center}
+  .map-tools{position:absolute;right:10px;top:10px;z-index:420;display:flex;flex-direction:column;gap:6px}
+  .map-tool{
+    width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.96);border:1px solid var(--line);
+    display:grid;place-items:center;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.07);color:var(--sub)
+  }
+  .map-tool:active{transform:scale(.95)}
+
+  /* map pins */
+  .pin-wrap{background:none !important;border:none !important;display:flex;align-items:flex-end;justify-content:center;overflow:visible}
+  .pin{
+    display:inline-flex;align-items:center;gap:4px;
+    background:#fff;border:2px solid var(--pc);border-radius:999px;
+    padding:3px 7px 3px 5px;font-size:11px;font-weight:800;color:var(--ink);
+    box-shadow:0 3px 8px rgba(25,31,40,.22);white-space:nowrap;letter-spacing:-.02em;
+    transition:transform .12s ease;transform-origin:bottom center;
+  }
+  .pin .em{font-size:10px;line-height:1}
+  .pin:active{transform:scale(.96)}
+  .pin.sel{background:var(--pc);color:#fff;border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 4px 12px rgba(25,31,40,.3);transform:scale(1.08)}
+  .pin.dim{opacity:.32}
+  .cluster-wrap{background:none !important;border:none !important;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:visible}
+  .cluster{
+    width:34px;height:34px;border-radius:50%;background:#fff;border:2px solid var(--cc);
+    color:var(--cc);display:grid;place-items:center;font-weight:900;font-size:12.5px;
+    box-shadow:0 3px 10px rgba(25,31,40,.22);letter-spacing:-.03em;position:relative
+  }
+  .cluster::after{content:"";position:absolute;inset:-5px;border-radius:50%;background:var(--cc);opacity:.12;z-index:-1}
+  .map-cap{margin:8px 6px 0;font-size:11px;color:var(--muted);font-weight:600;text-align:center}
+  #map.zoomed .pin{font-size:10px;padding:2px 5px;gap:2px;border-width:1.5px}
+  #map.zoomed .pin .em{font-size:9px}
+  /* 밝고 차분한 토스 톤으로 지도 타일을 가볍게 눌러 준다 */
+  .leaflet-tile-pane{filter:saturate(.45) brightness(1.06) contrast(.95)}
+  #map.esri-tiles .leaflet-tile-pane{filter:none}
+
+  /* ---------- filters ---------- */
+  .filters{
+    position:sticky;top:64px;z-index:400;margin:10px -12px 0;padding:8px 12px 9px;
+    background:linear-gradient(180deg,rgba(242,244,246,.98) 70%,rgba(242,244,246,.86));
+    backdrop-filter:blur(6px);
+  }
+  .chip-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+  .chip-row::-webkit-scrollbar{display:none}
+  .chip{
+    flex:none;height:34px;padding:0 13px;border-radius:999px;background:var(--card);
+    border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--sub);
+    display:inline-flex;align-items:center;gap:5px;
+  }
+  .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .chip .n{font-size:11px;font-weight:800;opacity:.6}
+  .filter-row2{display:flex;align-items:center;gap:6px;margin-top:7px}
+  .filter-row2 .chip-row{flex:1}
+
+
+  /* ---------- list ---------- */
+  .list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 4px 8px}
+  .list-head h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.02em}
+  .list-head #listSub{display:block;font-size:11.5px;color:var(--muted);font-weight:600;margin-top:2px}
+  #sortSel{flex:none;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--card);
+    font-size:12.5px;font-weight:700;color:var(--sub);padding:0 8px;max-width:126px}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .card{
+    display:flex;align-items:stretch;gap:10px;background:var(--card);border-radius:16px;
+    border:1px solid var(--line);box-shadow:var(--shadow);padding:14px;position:relative;
+    transition:transform .1s ease;
+  }
+  .card:active{transform:scale(.995)}
+  .card-body{flex:1;min-width:0}
+  .card-top{display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap}
+  .badge{
+    display:inline-flex;align-items:center;gap:3px;height:21px;padding:0 7px;border-radius:6px;
+    font-size:10.5px;font-weight:800;letter-spacing:-.01em
+  }
+  .badge.forest{background:var(--green-soft);color:#0A7A55}
+  .badge.hotel{background:var(--blue-soft);color:#1B64DA}
+  .badge.cabin{background:var(--orange-soft);color:#B45B05}
+  .region-t{font-size:11.5px;color:var(--muted);font-weight:600}
+  .card h3{margin:0;font-size:15.5px;font-weight:800;letter-spacing:-.03em;line-height:1.3}
+  .card .one{margin:3px 0 0;font-size:12.5px;color:var(--sub);line-height:1.4;
+    display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .card-price{flex:none;text-align:right;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:74px}
+  .card-price strong{font-size:15px;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
+  .card-price small{font-size:10.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+  .flags{position:absolute;top:10px;right:12px;display:flex;gap:3px;font-size:12px}
+  .flag{filter:grayscale(1);opacity:.28}
+  .flag.on{filter:none;opacity:1}
+  .empty{
+    background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:34px 18px;
+    text-align:center;color:var(--muted);font-size:13px;line-height:1.6
+  }
+  .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+
+  /* ---------- peek card ---------- */
+  .peek{
+    position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:700;
+    max-width:736px;margin:0 auto;background:var(--card);border-radius:18px;border:1px solid var(--line);
+    box-shadow:0 10px 30px rgba(25,31,40,.18);padding:12px 12px 12px 14px;
+    display:flex;align-items:center;gap:10px;animation:rise .16s ease-out;
+  }
+  @keyframes rise{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
+  .peek .pk-main{flex:1;min-width:0}
+  .peek .pk-main .t{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+  .peek h3{margin:0;font-size:14.5px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .peek p{margin:0;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .peek .pk-price{font-size:14px;font-weight:800;white-space:nowrap;letter-spacing:-.03em}
+  .peek .pk-go{width:34px;height:34px;border-radius:10px;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:15px;flex:none}
+  .peek .pk-x{width:26px;height:26px;border-radius:8px;color:var(--muted);display:grid;place-items:center;font-size:14px;flex:none}
+
+  /* ---------- sheets (detail / editor / sync) ---------- */
+  .backdrop{
+    position:fixed;inset:0;z-index:800;background:rgba(25,31,40,.42);
+    display:flex;align-items:flex-end;justify-content:center;
+    animation:fade .16s ease-out;
+  }
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .sheet{
+    width:100%;max-width:600px;max-height:92vh;background:var(--bg);border-radius:22px 22px 0 0;
+    display:flex;flex-direction:column;overflow:hidden;animation:up .2s cubic-bezier(.2,.7,.3,1);
+    box-shadow:0 -8px 40px rgba(25,31,40,.22);
+  }
+  @keyframes up{from{transform:translateY(24px)}to{transform:translateY(0)}}
+  .sheet-head{
+    display:flex;align-items:center;gap:8px;padding:12px 14px 10px;background:var(--card);
+    border-bottom:1px solid var(--line-2);flex:none
+  }
+  .sheet-head .grab{width:36px;height:4px;border-radius:2px;background:var(--line);position:absolute;left:50%;transform:translateX(-50%);top:6px}
+  .sheet-head h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.03em;flex:1}
+  .sheet-close{width:32px;height:32px;border-radius:10px;background:var(--bg);color:var(--sub);display:grid;place-items:center;font-size:15px}
+  .sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 0 12px}
+  .sheet-foot{
+    flex:none;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--card);
+    border-top:1px solid var(--line-2);display:flex;gap:8px
+  }
+
+  /* detail */
+  .dt-hero{background:var(--card);padding:16px 16px 14px;border-bottom:1px solid var(--line-2)}
+  .dt-hero .t{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .dt-hero h3{margin:0;font-size:20px;font-weight:800;letter-spacing:-.04em;line-height:1.25}
+  .dt-hero .addr{margin:5px 0 0;font-size:12.5px;color:var(--muted)}
+  .dt-price{display:flex;align-items:flex-end;gap:6px;margin-top:12px}
+  .dt-price b{font-size:24px;font-weight:800;letter-spacing:-.04em}
+  .dt-price span{font-size:12px;color:var(--muted);font-weight:600;padding-bottom:3px}
+  .dt-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+  .mini{font-size:11.5px;font-weight:700;color:var(--sub);background:var(--bg);border-radius:7px;padding:4px 8px}
+  .mini.green{background:var(--green-soft);color:#0A7A55}
+  .mini.blue{background:var(--blue-soft);color:#1B64DA}
+  .mini.orange{background:var(--orange-soft);color:#B45B05}
+  .dt-block{background:var(--card);margin-top:8px;padding:14px 16px;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2)}
+  .dt-block h4{margin:0 0 8px;font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.02em}
+  .kv{display:flex;gap:10px;padding:6px 0;font-size:13.5px;line-height:1.5}
+  .kv .k{width:64px;flex:none;color:var(--muted);font-weight:700;font-size:12.5px}
+  .kv .v{flex:1;color:var(--ink);font-weight:600}
+  .kv .v.warn{color:#B45B05}
+  ul.pl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+  ul.pl li{position:relative;padding-left:16px;font-size:13px;line-height:1.5;color:var(--ink)}
+  ul.pl li::before{content:"";position:absolute;left:4px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--green)}
+  ul.pl.cons li::before{background:#F0B429}
+  .memo{width:100%;min-height:70px;resize:vertical;border:1px solid var(--line);background:var(--bg);
+    border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;outline:none}
+  .memo:focus{border-color:var(--blue);background:#fff}
+  .memo-hint{font-size:11px;color:var(--muted);margin-top:6px}
+  .link-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .link-btn{
+    display:flex;align-items:center;justify-content:center;gap:5px;height:40px;border-radius:11px;
+    background:var(--bg);border:1px solid var(--line);font-size:12.5px;font-weight:700;color:var(--ink)
+  }
+  .link-btn:active{transform:scale(.98)}
+  .toggle-row{display:flex;gap:8px}
+  .toggle{
+    flex:1;height:46px;border-radius:13px;background:var(--bg);border:1px solid var(--line);
+    font-size:13px;font-weight:700;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:6px
+  }
+  .toggle.on{background:var(--coral-soft);border-color:#FFD3C9;color:#C2410C}
+  .toggle.on.vis{background:var(--green-soft);border-color:#BFEBD9;color:#0A7A55}
+  .btn-primary{flex:1;height:48px;border-radius:13px;background:var(--blue);color:#fff;font-size:15px;font-weight:800;letter-spacing:-.02em}
+  .btn-primary:active{filter:brightness(.95)}
+  .btn-sub{height:48px;padding:0 14px;border-radius:13px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--sub)}
+  .btn-danger{height:48px;padding:0 14px;border-radius:13px;background:var(--coral-soft);border:1px solid #FFD3C9;color:#C2410C;font-size:13px;font-weight:800}
+
+  /* editor form */
+  .form{background:var(--card);padding:14px 16px;border-bottom:1px solid var(--line-2)}
+  .field{margin-bottom:13px}
+  .field label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:6px}
+  .field input,.field select,.field textarea{
+    width:100%;height:46px;border:1px solid var(--line);background:var(--bg);border-radius:12px;
+    padding:0 12px;outline:none;font-size:15px;font-weight:600;color:var(--ink)
+  }
+  .field textarea{height:76px;padding:10px 12px;resize:vertical;line-height:1.5;font-size:13.5px}
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--blue);background:#fff}
+  .field .hint{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.45}
+  .field.err input{border-color:var(--coral)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1;height:42px;border-radius:11px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:700;color:var(--sub)}
+  .seg button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  /* sync */
+  .sync-body{padding:14px 16px 18px}
+  .sync-note{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:13px;line-height:1.6;color:var(--sub)}
+  .sync-note b{color:var(--ink)}
+  .sync-state{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:12px;font-size:13px;font-weight:700}
+  .sync-state .dot{width:8px;height:8px}
+  code{background:#EDF0F3;border-radius:5px;padding:1px 5px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  /* toast */
+  #toast{
+    position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,14px);
+    background:rgba(25,31,40,.94);color:#fff;font-size:13px;font-weight:700;padding:11px 16px;border-radius:12px;
+    z-index:1200;opacity:0;pointer-events:none;transition:all .18s ease;max-width:90vw;text-align:center
+  }
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #toast.err{background:#C2410C}
+
+  footer{margin:26px 4px 0;font-size:11px;color:var(--muted);line-height:1.6;text-align:center}
+
+  @media (max-width:520px){
+    .topbar{padding:12px 12px 10px;gap:8px}
+    .brand-logo{width:34px;height:34px;border-radius:11px;font-size:17px}
+    .brand h1{font-size:16.5px}
+    .brand p{font-size:10.5px}
+    .sync-chip{max-width:96px;padding:0 9px;font-size:11px}
+    .icon-btn{width:36px;height:36px}
+    .chip{padding:0 8px;font-size:12.5px;gap:4px}
+    #typeFilters{gap:5px}
+    .chip .n{font-size:10.5px}
+    .map-legend{font-size:10px;gap:8px;padding:6px 12px}
+    .map-legend .hint{display:none}
+  }
+  @media (min-width:560px){
+    .card-price strong{font-size:16px}
+    .peek{bottom:18px}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-logo" aria-hidden="true">🏕️</div>
+    <div style="min-width:0">
+      <h1>가족 숙소 아카이브</h1>
+      <p id="subtitle">겨울방학 평일 · 4인 가족 기준</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="sync-chip" id="syncBtn" aria-label="구글 시트 연결 설정">
+      <span class="dot" id="syncDot"></span><span class="lbl" id="syncText">내 폰에 저장</span>
+    </button>
+    <button class="icon-btn" id="addBtn" aria-label="숙소 추가" title="숙소 추가">＋</button>
+  </div>
+</header>
+
+<main>
+  <section class="map-card">
+    <div id="map" role="application" aria-label="숙소 지도"></div>
+    <div class="map-fallback hidden" id="mapFallback">지도를 불러오지 못했어요.<br>아래 목록에서 숙소를 볼 수 있어요.</div>
+    <div class="map-tools">
+      <button class="map-tool" id="zoomIn" aria-label="확대" title="확대">＋</button>
+      <button class="map-tool" id="zoomOut" aria-label="축소" title="축소">−</button>
+      <button class="map-tool" id="fitBtn" aria-label="전체 보기" title="전체 보기">⤢</button>
+    </div>
+    <div class="map-legend" aria-hidden="true">
+      <b><i style="background:#0E9F6E"></i>자연휴양림</b>
+      <b><i style="background:#3182F6"></i>호텔·리조트</b>
+      <b><i style="background:#E8790C"></i>카라반·한옥</b>
+      <span class="hint" style="margin-left:auto;font-weight:600;color:#8B95A1">숫자 = 겹친 숙소 수</span>
+    </div>
+  </section>
+  <p class="map-cap">핀·숫자를 누르면 요약이 떠요 · 겹친 곳은 눌러서 확대</p>
+
+  <section class="filters" aria-label="필터">
+    <div class="chip-row" id="typeFilters"></div>
+    <div class="filter-row2">
+      <div class="chip-row" id="statusFilters"></div>
+    </div>
+  </section>
+
+  <div class="list-head">
+    <div><h2 id="listTitle">숙소</h2><span id="listSub"></span></div>
+    <label class="sr-only" for="sortSel">정렬</label>
+    <select id="sortSel">
+      <option value="price_asc">가격 낮은순</option>
+      <option value="price_desc">가격 높은순</option>
+      <option value="name">이름순</option>
+      <option value="recent">최근 수정순</option>
+    </select>
+  </div>
+  <section class="list" id="list"></section>
+
+  <footer>
+    가격은 2027-01-19(화)~20(수) 1박 · 성인 2+만 6세·만 2세 기준 실확인 값이거나<br>
+    자연휴양림 비수기 주중 정가에 다자녀 감면을 적용한 값이에요. 예약 전에 다시 확인하세요.
+  </footer>
+</main>
+
+<!-- map peek -->
+<div class="peek hidden" id="peek" role="button" tabindex="0" aria-label="선택한 숙소 자세히 보기">
+  <div class="pk-main">
+    <div class="t"><span class="badge" id="peekBadge"></span><span class="region-t" id="peekRegion"></span></div>
+    <h3 id="peekName"></h3>
+    <p id="peekOne"></p>
+  </div>
+  <div class="pk-price" id="peekPrice"></div>
+  <div class="pk-go" aria-hidden="true">›</div>
+  <button class="pk-x" id="peekClose" aria-label="닫기">✕</button>
+</div>
+
+<!-- detail sheet -->
+<div class="backdrop hidden" id="detail">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dtName">
+    <div class="sheet-head">
+      <span class="grab" aria-hidden="true"></span>
+      <h2 id="dtHead" style="font-size:13px;color:var(--muted)">숙소 정보</h2>
+      <button class="sheet-close" data-close="detail" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="dtBody"></div>
+    <div class="sheet-foot" id="dtFoot"></div>
+  </div>
+</div>
+
+<!-- editor sheet -->
+<div class="backdrop hidden" id="editor">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="edHead">
+    <div class="sheet-head">
+      <span class="grab" aria-hidden="true"></span>
+      <h2 id="edHead">숙소 추가</h2>
+      <button class="sheet-close" data-close="editor" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <form class="form" id="edForm" novalidate>
+        <div class="field" id="f-name">
+          <label for="edName">이름 *</label>
+          <input id="edName" autocomplete="off" placeholder="예: 용인자연휴양림">
+        </div>
+        <div class="grid2">
+          <div class="field" id="f-region">
+            <label for="edRegion">지역</label>
+            <input id="edRegion" autocomplete="off" placeholder="예: 경기 용인">
+          </div>
+          <div class="field">
+            <label for="edType">유형</label>
+            <select id="edType">
+              <option value="forest">자연휴양림</option>
+              <option value="hotel">호텔·리조트</option>
+              <option value="cabin">카라반·한옥</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field" id="f-price">
+            <label for="edPrice">1박 가격(원) *</label>
+            <input id="edPrice" inputmode="numeric" autocomplete="off" placeholder="56000">
+          </div>
+          <div class="field">
+            <label for="edPriceText">가격 표시</label>
+            <input id="edPriceText" autocomplete="off" placeholder="56,000~84,000원">
+          </div>
+        </div>
+        <div class="field">
+          <label for="edRoom">객실</label>
+          <input id="edRoom" autocomplete="off" placeholder="숲속의집 8인(56,000원)">
+        </div>
+        <div class="field">
+          <label for="edConditions">요금·할인 조건</label>
+          <input id="edConditions" autocomplete="off" placeholder="비수기 주중 정가 → 다자녀 30% 감면">
+        </div>
+        <div class="field">
+          <label for="edClosed">휴무·예약 오픈</label>
+          <input id="edClosed" autocomplete="off" placeholder="매주 화요일 휴무 · 매월 10일 13:00 선착순">
+        </div>
+        <div class="field">
+          <label for="edPros">장점 (한 줄에 하나)</label>
+          <textarea id="edPros" placeholder="숲속이라 조용함&#10;다자녀 감면 30%"></textarea>
+        </div>
+        <div class="field">
+          <label for="edCons">유의점 (한 줄에 하나)</label>
+          <textarea id="edCons" placeholder="화요일 입실 불가"></textarea>
+        </div>
+        <div class="field">
+          <label for="edBooking">예약 링크</label>
+          <input id="edBooking" inputmode="url" autocomplete="off" placeholder="https://...">
+        </div>
+        <div class="field">
+          <label for="edBookingLabel">예약처 이름</label>
+          <input id="edBookingLabel" autocomplete="off" placeholder="숲나들e 예약">
+        </div>
+        <div class="field" id="f-address">
+          <label for="edAddress">주소</label>
+          <input id="edAddress" autocomplete="off" placeholder="경기도 용인시 처인구 모현읍 초부로 220">
+          <div class="hint">주소를 넣고 아래 버튼을 누르면 위경도를 찾아 채워요.</div>
+        </div>
+        <div class="field">
+          <button type="button" class="link-btn" id="geoBtn" style="width:100%">📍 주소로 좌표 찾기</button>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="edLat">위도</label>
+            <input id="edLat" inputmode="decimal" autocomplete="off" placeholder="37.3148">
+          </div>
+          <div class="field">
+            <label for="edLng">경도</label>
+            <input id="edLng" inputmode="decimal" autocomplete="off" placeholder="127.2676">
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:2px">
+          <label for="edMemo">메모</label>
+          <textarea id="edMemo" placeholder="아이들이 좋아한 것, 다시 갈 때 챙길 것"></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn-sub" data-close="editor">취소</button>
+      <button class="btn-primary" id="edSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- sync sheet -->
+<div class="backdrop hidden" id="syncSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="syHead">
+    <div class="sheet-head">
+      <span class="grab" aria-hidden="true"></span>
+      <h2 id="syHead">구글 시트 연결</h2>
+      <button class="sheet-close" data-close="syncSheet" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body sync-body">
+      <div class="sync-state"><span class="dot" id="syDot"></span><span id="syState">내 폰에만 저장 중</span></div>
+      <div class="field">
+        <label for="syUrl">Apps Script 웹앱 주소</label>
+        <input id="syUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+        <div class="hint">앱 주소 끝에 <code>#s=웹앱주소</code>를 붙여 열어도 연결돼요.</div>
+      </div>
+      <div class="link-grid" style="margin-bottom:14px">
+        <button class="btn-primary" id="syConnect" style="height:46px;font-size:14px">연결하고 동기화</button>
+        <button class="btn-sub" id="syDisconnect" style="height:46px">연결 해제</button>
+      </div>
+      <div class="sync-note">
+        <b>준비물</b><br>
+        1. 비공개 스프레드시트 <b>[비공개] 가족 저가 숙소 아카이브</b>를 엽니다.<br>
+        2. 확장 프로그램 → Apps Script에 <code>Code.gs</code>를 붙여넣고 저장합니다.<br>
+        3. 배포 → 새 배포 → 웹 앱, 실행 '나', 액세스 '모든 사용자'로 배포합니다.<br>
+        4. 나온 <code>/exec</code> 주소를 위에 붙여넣습니다.<br><br>
+        연결하지 않아도 15곳 기본 데이터로 지도·목록을 그대로 쓸 수 있고, 메모·찜은 이 기기에 저장됩니다.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="stays.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ utils */
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var TYPE_LABEL = { forest: '자연휴양림', hotel: '호텔·리조트', cabin: '카라반·한옥' };
+  var TYPE_KEY = { forest: 'forest', hotel: 'hotel', cabin: 'cabin' };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function won(n) { return Number(n || 0).toLocaleString('ko-KR'); }
+  function shortWon(n) {
+    n = Number(n || 0);
+    if (!n) return '가격 미정';
+    if (n >= 10000) {
+      var v = n / 10000;
+      return (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + '만';
+    }
+    return won(n);
+  }
+  function uid() { return 'stay-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  function toBool(v) { return v === true || v === 'TRUE' || v === 'true' || v === 1 || v === '1'; }
+  function splitList(v) {
+    if (Array.isArray(v)) return v.filter(Boolean);
+    return String(v || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  function toast(msg, kind) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.className = 'on' + (kind === 'err' ? ' err' : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.className = ''; }, 2400);
+  }
+
+  /* ------------------------------------------------------------------ state */
+  var LS_STAYS = 'familyStay.stays.v1';
+  var LS_URL = 'familyStay.sheetUrl.v1';
+  var LS_FILTER = 'familyStay.filter.v1';
+  var state = {
+    stays: [],
+    filter: { type: 'all', status: 'all', sort: 'price_asc' },
+    url: '',
+    synced: false,
+    tried: false,
+    selected: ''
+  };
+  var map = null, layer = null, markers = {};
+
+  function seedCopy() {
+    return (window.SEED_STAYS || []).map(function (s) {
+      return {
+        id: s.id, name: s.name, region: s.region, type: s.type,
+        price: Number(s.price) || 0, priceText: s.priceText || '',
+        room: s.room || '', conditions: s.conditions || '', closed: s.closed || '',
+        pros: (s.pros || []).slice(), cons: (s.cons || []).slice(),
+        bookingUrl: s.bookingUrl || '', bookingLabel: s.bookingLabel || '',
+        address: s.address || '', lat: Number(s.lat) || 0, lng: Number(s.lng) || 0,
+        memo: s.memo || '', liked: !!s.liked, visited: !!s.visited,
+        updatedAt: s.updatedAt || new Date().toISOString()
+      };
+    });
+  }
+
+  function loadLocal() {
+    try {
+      var raw = localStorage.getItem(LS_STAYS);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) return arr;
+      }
+    } catch (e) {}
+    return seedCopy();
+  }
+  function saveLocal() {
+    try { localStorage.setItem(LS_STAYS, JSON.stringify(state.stays)); } catch (e) {}
+  }
+  function loadFilter() {
+    try {
+      var f = JSON.parse(localStorage.getItem(LS_FILTER) || 'null');
+      if (f) {
+        if (f.type) state.filter.type = f.type;
+        if (f.status) state.filter.status = f.status;
+        if (f.sort) state.filter.sort = f.sort;
+      }
+    } catch (e) {}
+  }
+  function saveFilter() {
+    try { localStorage.setItem(LS_FILTER, JSON.stringify(state.filter)); } catch (e) {}
+  }
+
+  function getStay(id) {
+    for (var i = 0; i < state.stays.length; i++) if (state.stays[i].id === id) return state.stays[i];
+    return null;
+  }
+  function upsertLocal(obj) {
+    var i = -1;
+    for (var k = 0; k < state.stays.length; k++) if (state.stays[k].id === obj.id) { i = k; break; }
+    if (i >= 0) state.stays[i] = obj; else state.stays.push(obj);
+    saveLocal();
+  }
+  function removeLocal(id) {
+    state.stays = state.stays.filter(function (s) { return s.id !== id; });
+    saveLocal();
+  }
+
+  /* ------------------------------------------------------------------ sheet */
+  var PATTERN = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/;
+
+  function normalizeUrl(raw) {
+    var v = String(raw || '').trim();
+    if (!v) return '';
+    v = v.replace(/^#/, '').replace(/^s=/, '').trim();
+    try { v = decodeURIComponent(v); } catch (e) {}
+    return PATTERN.test(v) ? v : '';
+  }
+  function readHash() {
+    var m = (location.hash || '').match(/(?:^#|&)s=([^&]+)/);
+    return m ? normalizeUrl(m[1]) : '';
+  }
+  function setUrl(raw) {
+    var v = normalizeUrl(raw);
+    if (!v) return false;
+    state.url = v;
+    try { localStorage.setItem(LS_URL, v); } catch (e) {}
+    return true;
+  }
+
+  function apiSend(params, method) {
+    if (!state.url) return Promise.reject(new Error('no-url'));
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 15000);
+    var run = function (m) {
+      var opt = { redirect: 'follow', signal: ctrl.signal, cache: 'no-store' };
+      var target = state.url;
+      if (m === 'POST') {
+        opt.method = 'POST';
+        opt.headers = { 'Content-Type': 'text/plain;charset=utf-8' };
+        opt.body = JSON.stringify(params);
+      } else {
+        target += '?' + new URLSearchParams({ action: params.action || '', payload: JSON.stringify(params) }).toString();
+      }
+      return fetch(target, opt).then(function (res) { return res.text(); }).then(function (txt) {
+        var data;
+        try { data = JSON.parse(txt); } catch (e) { throw new Error('bad-response'); }
+        if (!data || data.ok !== true) throw new Error((data && data.error) || 'server-error');
+        return data;
+      });
+    };
+    return run(method || 'POST').catch(function (e) {
+      if ((method || 'POST') === 'POST') return run('GET');
+      throw e;
+    }).finally(function () { clearTimeout(timer); });
+  }
+
+  function rowToStay(r) {
+    return {
+      id: String(r.id || uid()),
+      name: String(r.name || '이름 없음'),
+      region: String(r.region || ''),
+      type: TYPE_KEY[r.type] || 'hotel',
+      price: Number(r.price) || 0,
+      priceText: String(r.price_text || r.priceText || ''),
+      room: String(r.room || ''),
+      conditions: String(r.conditions || ''),
+      closed: String(r.closed || ''),
+      pros: splitList(r.pros),
+      cons: splitList(r.cons),
+      bookingUrl: String(r.booking_url || r.bookingUrl || ''),
+      bookingLabel: String(r.booking_label || r.bookingLabel || ''),
+      address: String(r.address || ''),
+      lat: Number(r.lat) || 0,
+      lng: Number(r.lng) || 0,
+      memo: String(r.memo || ''),
+      liked: toBool(r.liked),
+      visited: toBool(r.visited),
+      updatedAt: String(r.updated_at || r.updatedAt || '')
+    };
+  }
+  function stayToPayload(s) {
+    return {
+      action: 'upsert',
+      stay: {
+        id: s.id, name: s.name, region: s.region, type: s.type,
+        price: s.price, price_text: s.priceText, room: s.room,
+        conditions: s.conditions, closed: s.closed,
+        pros: (s.pros || []).join(' | '), cons: (s.cons || []).join(' | '),
+        booking_url: s.bookingUrl, booking_label: s.bookingLabel,
+        address: s.address, lat: s.lat, lng: s.lng,
+        memo: s.memo, liked: s.liked, visited: s.visited,
+        updated_at: s.updatedAt
+      }
+    };
+  }
+
+  function pull() {
+    state.tried = true;
+    return apiSend({ action: 'list' }, 'GET').then(function (data) {
+      var rows = (data.stays || []).map(rowToStay);
+      if (!rows.length) {
+        return apiSend({ action: 'bulk', stays: state.stays.map(function (s) { return stayToPayload(s).stay; }) })
+          .then(function () { state.synced = true; });
+      }
+      state.stays = rows;
+      saveLocal();
+      state.synced = true;
+      return true;
+    }).catch(function (e) {
+      state.synced = false;
+      throw e;
+    });
+  }
+
+  function push(stay) {
+    if (!state.url) return Promise.resolve(false);
+    return apiSend(stayToPayload(stay)).then(function () {
+      state.synced = true; paintSync(); return true;
+    }).catch(function (e) {
+      state.synced = false; paintSync();
+      toast('시트 저장 실패 — 이 기기에는 저장됐어요', 'err');
+      return false;
+    });
+  }
+  function pushDelete(id) {
+    if (!state.url) return Promise.resolve(false);
+    return apiSend({ action: 'delete', id: id }).then(function () {
+      state.synced = true; paintSync(); return true;
+    }).catch(function () {
+      state.synced = false; paintSync();
+      toast('시트 삭제 실패 — 이 기기에서만 지웠어요', 'err');
+      return false;
+    });
+  }
+
+  function paintSync() {
+    var on = !!state.url && state.synced;
+    $('#syncDot').className = 'dot ' + (state.url ? (on ? 'on' : '') : 'off');
+    $('#syncText').textContent = state.url
+      ? (on ? '시트 연결됨' : (state.tried ? '시트 연결 안 됨' : '시트 확인 중'))
+      : '내 폰에 저장';
+    $('#subtitle').textContent = state.stays.length + '곳 · 겨울방학 평일 4인 가족 기준';
+    var sd = $('#syDot');
+    if (sd) {
+      sd.className = 'dot ' + (state.url ? (on ? 'on' : '') : 'off');
+      $('#syState').textContent = state.url
+        ? (on ? '시트와 연결됨 · ' + state.stays.length + '곳 동기화'
+          : (state.tried ? '시트 주소는 있지만 응답이 없어요' : '시트 확인 중'))
+        : '내 폰에만 저장 중';
+    }
+  }
+
+  /* ------------------------------------------------------------------ filters */
+  var TYPE_FILTERS = [
+    { v: 'all', t: '전체' },
+    { v: 'forest', t: '자연휴양림' },
+    { v: 'hotel', t: '호텔·리조트' },
+    { v: 'cabin', t: '카라반·한옥' }
+  ];
+  var STATUS_FILTERS = [
+    { v: 'all', t: '전체' },
+    { v: 'liked', t: '⭐ 찜' },
+    { v: 'visited', t: '✅ 다녀옴' }
+  ];
+
+  function countBy(type) {
+    return state.stays.filter(function (s) { return type === 'all' || s.type === type; }).length;
+  }
+
+  function renderFilters() {
+    $('#typeFilters').innerHTML = TYPE_FILTERS.map(function (f) {
+      return '<button class="chip" data-type="' + f.v + '" aria-pressed="' + (state.filter.type === f.v) + '">' +
+        f.t + ' <span class="n">' + countBy(f.v) + '</span></button>';
+    }).join('');
+    $('#statusFilters').innerHTML = STATUS_FILTERS.map(function (f) {
+      var n = f.v === 'all' ? state.stays.length
+        : f.v === 'liked' ? state.stays.filter(function (s) { return s.liked; }).length
+          : state.stays.filter(function (s) { return s.visited; }).length;
+      return '<button class="chip" data-status="' + f.v + '" aria-pressed="' + (state.filter.status === f.v) + '">' +
+        f.t + ' <span class="n">' + n + '</span></button>';
+    }).join('');
+    $('#sortSel').value = state.filter.sort;
+  }
+
+  function filtered() {
+    var f = state.filter;
+    var arr = state.stays.filter(function (s) {
+      if (f.type !== 'all' && s.type !== f.type) return false;
+      if (f.status === 'liked' && !s.liked) return false;
+      if (f.status === 'visited' && !s.visited) return false;
+      return true;
+    });
+    arr.sort(function (a, b) {
+      if (f.sort === 'price_asc') return (a.price || 9e9) - (b.price || 9e9);
+      if (f.sort === 'price_desc') return (b.price || 0) - (a.price || 0);
+      if (f.sort === 'name') return String(a.name).localeCompare(String(b.name), 'ko');
+      return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    });
+    return arr;
+  }
+
+  /* ------------------------------------------------------------------ list */
+  function cardHtml(s) {
+    var one = s.room || s.conditions || '';
+    return '<article class="card" data-id="' + esc(s.id) + '" tabindex="0" role="button" aria-label="' + esc(s.name) + ' 상세">' +
+      '<div class="card-body">' +
+        '<div class="card-top">' +
+          '<span class="badge ' + s.type + '">' + TYPE_LABEL[s.type] + '</span>' +
+          '<span class="region-t">' + esc(s.region) + '</span>' +
+        '</div>' +
+        '<h3>' + esc(s.name) + '</h3>' +
+        '<p class="one">' + esc(one) + '</p>' +
+      '</div>' +
+      '<div class="card-price"><strong>' + esc(shortWon(s.price)) + '</strong><small>' + esc(s.priceText || '') + '</small></div>' +
+      '<div class="flags"><span class="flag ' + (s.liked ? 'on' : '') + '">⭐</span><span class="flag ' + (s.visited ? 'on' : '') + '">✅</span></div>' +
+    '</article>';
+  }
+
+  function renderList() {
+    var arr = filtered();
+    $('#listTitle').textContent = '숙소 ' + arr.length + '곳';
+    var f = state.filter;
+    $('#listSub').textContent = (f.type === 'all' ? '전체 유형' : TYPE_LABEL[f.type]) +
+      (f.status === 'liked' ? ' · 찜만' : f.status === 'visited' ? ' · 다녀온 곳만' : '');
+    var list = $('#list');
+    if (!arr.length) {
+      list.innerHTML = '<div class="empty"><b>조건에 맞는 숙소가 없어요</b>필터를 바꾸거나 오른쪽 위 ＋로 새 숙소를 추가해 보세요.</div>';
+      return;
+    }
+    list.innerHTML = arr.map(cardHtml).join('');
+  }
+
+  /* ------------------------------------------------------------------ map */
+  var PIN_COLOR = { forest: '#0E9F6E', hotel: '#3182F6', cabin: '#E8790C' };
+  var PIN_EMOJI = { forest: '🌲', hotel: '🏨', cabin: '🏕️' };
+
+  function pinIcon(s) {
+    var sel = state.selected === s.id;
+    var dim = state.filter.type !== 'all' && state.filter.type !== s.type;
+    var c = pinCompact();
+    var w = c ? 66 : 104, h = c ? 24 : 30;
+    return L.divIcon({
+      className: 'pin-wrap',
+      iconSize: [w, h],
+      iconAnchor: [w / 2, h],
+      html: '<div class="pin' + (sel ? ' sel' : '') + (dim ? ' dim' : '') + '" data-name="' + esc(s.name) + '" style="--pc:' + PIN_COLOR[s.type] + '">' +
+        '<span class="em">' + PIN_EMOJI[s.type] + '</span><span class="amt">' + esc(shortWon(s.price)) + '</span></div>'
+    });
+  }
+
+  function clusterIcon(g) {
+    var min = Math.min.apply(null, g.items.map(function (s) { return s.price || 9e9; }));
+    var max = Math.max.apply(null, g.items.map(function (s) { return s.price || 0; }));
+    var types = {};
+    g.items.forEach(function (s) { types[s.type] = 1; });
+    var keys = Object.keys(types);
+    var color = keys.length === 1 ? PIN_COLOR[keys[0]] : '#191F28';
+    var range = min === max ? shortWon(min) : shortWon(min) + '~' + shortWon(max);
+    g.range = range;
+    return L.divIcon({
+      className: 'cluster-wrap',
+      iconSize: [40, 40],
+      iconAnchor: [20, 20],
+      html: '<div class="cluster" style="--cc:' + color + '">' + g.items.length + '</div>'
+    });
+  }
+
+  function renderPins() {
+    if (!map) return;
+    if (layer) { layer.clearLayers(); }
+    else { layer = L.layerGroup().addTo(map); }
+    markers = {};
+    var items = state.stays.filter(function (s) { return s.lat && s.lng; });
+    var z = map.getZoom();
+    var cell = z < 8 ? 36 : 0;
+    var groups = [];
+    if (cell) {
+      items.forEach(function (s) {
+        var p = map.project([s.lat, s.lng], z);
+        var g = null;
+        for (var i = 0; i < groups.length; i++) {
+          if (Math.abs(groups[i].x - p.x) < cell && Math.abs(groups[i].y - p.y) < cell) { g = groups[i]; break; }
+        }
+        if (!g) { g = { x: p.x, y: p.y, items: [] }; groups.push(g); }
+        g.items.push(s);
+        g.x = (g.x * (g.items.length - 1) + p.x) / g.items.length;
+        g.y = (g.y * (g.items.length - 1) + p.y) / g.items.length;
+      });
+    } else {
+      items.forEach(function (s) {
+        var p = map.project([s.lat, s.lng], z);
+        groups.push({ x: p.x, y: p.y, items: [s] });
+      });
+    }
+    groups.forEach(function (g) {
+      if (g.items.length === 1) {
+        var s = g.items[0];
+        var m = L.marker([s.lat, s.lng], {
+          icon: pinIcon(s), keyboard: true, title: s.name, riseOnHover: true,
+          zIndexOffset: s.id === state.selected ? 1000 : 0
+        });
+        m.on('click', function () { selectStay(s.id, true); });
+        m.addTo(layer);
+        markers[s.id] = m;
+      } else {
+        var at = map.unproject([g.x, g.y], z);
+        var cm = L.marker(at, { icon: clusterIcon(g), keyboard: true, title: g.items.length + '곳 · ' + g.range });
+        cm.on('click', function () {
+          map.flyTo(at, Math.min(z + 2, 12), { duration: 0.45 });
+        });
+        cm.addTo(layer);
+      }
+    });
+    var n = items.length;
+    if (n) $('#subtitle').textContent = state.stays.length + '곳 · 지도 표시 ' + n + '곳';
+  }
+
+  var ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  var OSM_TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  var tileFallbackUsed = false;
+
+  function addBaseTiles_() {
+    var base = L.tileLayer(OSM_TILE, {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    var errs = 0;
+    base.on('tileerror', function () {
+      errs++;
+      if (errs >= 6 && !tileFallbackUsed) {
+        tileFallbackUsed = true;
+        map.removeLayer(base);
+        L.tileLayer(ESRI_BASE, {
+          maxZoom: 16, maxNativeZoom: 16,
+          attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin'
+        }).addTo(map);
+        $('#map').classList.add('esri-tiles');
+        toast('지도 타일을 대체 지도로 바꿨어요');
+      }
+    });
+    base.on('tileload', function () { errs = 0; });
+  }
+
+  function pinCompact() { return !!(map && map.getZoom() < 8); }
+
+  function initMap() {
+    if (!window.L) {
+      $('#mapFallback').classList.remove('hidden');
+      return;
+    }
+    map = L.map('map', {
+      zoomControl: false, attributionControl: true, scrollWheelZoom: false,
+      tap: true, worldCopyJump: false
+    }).setView([36.4, 127.8], 7);
+    addBaseTiles_();
+    map.on('zoomend', function () {
+      var el = $('#map');
+      if (map.getZoom() < 8) el.classList.add('zoomed'); else el.classList.remove('zoomed');
+      renderPins();
+    });
+    map.on('click', function () { closePeek(); });
+    $('#fitBtn').addEventListener('click', function () { fitAll(false); });
+    $('#zoomIn').addEventListener('click', function () { map.zoomIn(); });
+    $('#zoomOut').addEventListener('click', function () { map.zoomOut(); });
+  }
+
+  function fitAll(initial) {
+    if (!map) return;
+    var pts = state.stays.filter(function (s) { return s.lat && s.lng; }).map(function (s) { return [s.lat, s.lng]; });
+    if (!pts.length) return;
+    map.fitBounds(L.latLngBounds(pts).pad(0.02), {
+      padding: [18, 18], maxZoom: 8, animate: !initial
+    });
+  }
+
+  /* ------------------------------------------------------------------ peek */
+  function selectStay(id, fly) {
+    var s = getStay(id);
+    if (!s) return;
+    state.selected = id;
+    renderPins();
+    $('#peekBadge').className = 'badge ' + s.type;
+    $('#peekBadge').textContent = TYPE_LABEL[s.type];
+    $('#peekRegion').textContent = s.region || '';
+    $('#peekName').textContent = s.name;
+    $('#peekOne').textContent = s.room || s.conditions || s.address || '';
+    $('#peekPrice').textContent = s.priceText || shortWon(s.price) + '원~';
+    $('#peek').classList.remove('hidden');
+    if (fly && map && s.lat && s.lng) {
+      var z = Math.max(map.getZoom(), 8);
+      map.flyTo([s.lat, s.lng], z, { duration: 0.45 });
+    }
+  }
+  function closePeek() {
+    $('#peek').classList.add('hidden');
+    if (state.selected) { state.selected = ''; renderPins(); }
+  }
+
+  /* ------------------------------------------------------------------ detail */
+  function openDetail(id) {
+    var s = getStay(id);
+    if (!s) return;
+    state.selected = id;
+    if (map && s.lat && s.lng) map.panTo([s.lat, s.lng], { animate: true });
+    renderPins();
+
+    var kakao = 'https://map.kakao.com/link/to/' + encodeURIComponent(s.name) + ',' + s.lat + ',' + s.lng;
+    var naverMap = 'https://map.naver.com/p/search/' + encodeURIComponent(s.name);
+    var google = 'https://www.google.com/maps/search/?api=1&query=' + s.lat + ',' + s.lng;
+    var hasCoord = !!(s.lat && s.lng);
+
+    $('#dtBody').innerHTML =
+      '<div class="dt-hero">' +
+        '<div class="t"><span class="badge ' + s.type + '">' + TYPE_LABEL[s.type] + '</span>' +
+          '<span class="region-t">' + esc(s.region) + '</span></div>' +
+        '<h3 id="dtName">' + esc(s.name) + '</h3>' +
+        (s.address ? '<p class="addr">' + esc(s.address) + '</p>' : '') +
+        '<div class="dt-price"><b>' + esc(s.priceText || shortWon(s.price) + '원~') + '</b></div>' +
+        '<div class="dt-chips">' +
+          (s.liked ? '<span class="mini orange">⭐ 찜</span>' : '') +
+          (s.visited ? '<span class="mini green">✅ 다녀옴</span>' : '') +
+          ((s.conditions || '').indexOf('다자녀') >= 0 ? '<span class="mini green">다자녀 감면</span>' : '') +
+          (!s.lat || !s.lng ? '<span class="mini">좌표 없음</span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="dt-block">' +
+        (s.room ? '<div class="kv"><span class="k">객실</span><span class="v">' + esc(s.room) + '</span></div>' : '') +
+        (s.conditions ? '<div class="kv"><span class="k">요금 조건</span><span class="v">' + esc(s.conditions) + '</span></div>' : '') +
+        (s.closed ? '<div class="kv"><span class="k">휴무·오픈</span><span class="v warn">' + esc(s.closed) + '</span></div>' : '') +
+        (s.address ? '<div class="kv"><span class="k">주소</span><span class="v">' + esc(s.address) + '</span></div>' : '') +
+      '</div>' +
+      ((s.pros && s.pros.length) ? '<div class="dt-block"><h4>아이 기준 장점</h4><ul class="pl">' +
+        s.pros.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></div>' : '') +
+      ((s.cons && s.cons.length) ? '<div class="dt-block"><h4>유의점</h4><ul class="pl cons">' +
+        s.cons.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></div>' : '') +
+      '<div class="dt-block">' +
+        '<h4>내 메모</h4>' +
+        '<textarea class="memo" id="dtMemo" placeholder="아이들이 좋아한 것, 다시 갈 때 챙길 것">' + esc(s.memo) + '</textarea>' +
+        '<div class="memo-hint" id="memoHint">이 기기에 자동 저장' + (state.url ? ' · 시트에도 반영' : '') + '</div>' +
+      '</div>' +
+      '<div class="dt-block">' +
+        '<h4>길찾기</h4>' +
+        '<div class="link-grid">' +
+          (hasCoord ? '<a class="link-btn" href="' + kakao + '" target="_blank" rel="noopener">🚗 카카오 길찾기</a>' : '') +
+          (hasCoord ? '<a class="link-btn" href="' + naverMap + '" target="_blank" rel="noopener">🗺️ 네이버 지도</a>' : '') +
+          (hasCoord ? '<a class="link-btn" href="' + google + '" target="_blank" rel="noopener">📍 구글 지도</a>' : '') +
+          (s.bookingUrl ? '<a class="link-btn" href="' + esc(s.bookingUrl) + '" target="_blank" rel="noopener">🔗 ' + esc(s.bookingLabel || '예약 페이지') + '</a>' : '') +
+        '</div>' +
+        (!hasCoord ? '<div class="memo-hint">좌표가 없어 길찾기 링크를 만들 수 없어요. 수정에서 주소로 좌표를 채워 주세요.</div>' : '') +
+      '</div>' +
+      '<div class="dt-block" style="border-bottom:0">' +
+        '<div class="toggle-row">' +
+          '<button class="toggle' + (s.liked ? ' on' : '') + '" id="tLiked" aria-pressed="' + s.liked + '">⭐ 찜' + (s.liked ? ' 해제' : '하기') + '</button>' +
+          '<button class="toggle vis' + (s.visited ? ' on' : '') + '" id="tVisited" aria-pressed="' + s.visited + '">✅ 다녀옴' + (s.visited ? ' 해제' : '') + '</button>' +
+        '</div>' +
+      '</div>';
+
+    $('#dtFoot').innerHTML =
+      '<button class="btn-sub" id="dtEdit">수정</button>' +
+      '<button class="btn-danger" id="dtDel">삭제</button>' +
+      (s.bookingUrl ? '<a class="btn-primary" style="display:flex;align-items:center;justify-content:center" href="' + esc(s.bookingUrl) + '" target="_blank" rel="noopener">예약하기</a>'
+        : '<button class="btn-primary" id="dtNoBook" disabled style="opacity:.5">예약 링크 없음</button>');
+
+    $('#detail').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    closePeek();
+
+    var memo = $('#dtMemo');
+    var saveTimer = null;
+    memo.addEventListener('input', function () {
+      var hint = $('#memoHint');
+      if (hint) hint.textContent = '입력 중…';
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () {
+        var cur = getStay(s.id);
+        if (!cur) return;
+        cur.memo = memo.value;
+        cur.updatedAt = new Date().toISOString();
+        upsertLocal(cur);
+        if (state.url) push(cur);
+        if ($('#memoHint')) $('#memoHint').textContent = '저장됨' + (state.url ? ' · 시트에 반영 중' : '');
+        renderList();
+      }, 700);
+    });
+
+    $('#tLiked').addEventListener('click', function () { toggleFlag(s.id, 'liked'); });
+    $('#tVisited').addEventListener('click', function () { toggleFlag(s.id, 'visited'); });
+    $('#dtEdit').addEventListener('click', function () { closeSheet('detail'); openEditor(s.id); });
+    $('#dtDel').addEventListener('click', function () { confirmDelete(s.id, this); });
+  }
+
+  function toggleFlag(id, key) {
+    var s = getStay(id);
+    if (!s) return;
+    s[key] = !s[key];
+    s.updatedAt = new Date().toISOString();
+    upsertLocal(s);
+    if (state.url) push(s);
+    renderList(); renderFilters(); renderPins();
+    if (key === 'liked') {
+      $('#tLiked').className = 'toggle' + (s.liked ? ' on' : '');
+      $('#tLiked').setAttribute('aria-pressed', String(s.liked));
+      $('#tLiked').textContent = '⭐ 찜' + (s.liked ? ' 해제' : '하기');
+    } else {
+      $('#tVisited').className = 'toggle vis' + (s.visited ? ' on' : '');
+      $('#tVisited').setAttribute('aria-pressed', String(s.visited));
+      $('#tVisited').textContent = '✅ ' + (s.visited ? '다녀옴 해제' : '다녀옴 표시');
+    }
+    toast(key === 'liked' ? (s.liked ? '찜했어요' : '찜 해제') : (s.visited ? '다녀온 곳으로 표시했어요' : '다녀옴 해제'));
+  }
+
+  function confirmDelete(id, btn) {
+    var s = getStay(id);
+    if (!s) return;
+    if (btn.dataset.armed !== '1') {
+      btn.dataset.armed = '1';
+      btn.textContent = '정말 삭제?';
+      setTimeout(function () {
+        if (btn && btn.isConnected) { btn.dataset.armed = ''; btn.textContent = '삭제'; }
+      }, 3000);
+      return;
+    }
+    removeLocal(id);
+    pushDelete(id);
+    closeSheet('detail');
+    state.selected = '';
+    renderAll();
+    toast('삭제했어요');
+  }
+
+  /* ------------------------------------------------------------------ editor */
+  var editingId = null;
+  function val(id) { var el = $('#' + id); return el ? el.value.trim() : ''; }
+
+  function openEditor(id) {
+    editingId = id || null;
+    var s = id ? getStay(id) : null;
+    $('#edHead').textContent = s ? '숙소 수정' : '숙소 추가';
+    $('#edName').value = s ? s.name : '';
+    $('#edRegion').value = s ? s.region : '';
+    $('#edType').value = s ? s.type : 'forest';
+    $('#edPrice').value = s && s.price ? s.price : '';
+    $('#edPriceText').value = s ? s.priceText : '';
+    $('#edRoom').value = s ? s.room : '';
+    $('#edConditions').value = s ? s.conditions : '';
+    $('#edClosed').value = s ? s.closed : '';
+    $('#edPros').value = s ? (s.pros || []).join('\n') : '';
+    $('#edCons').value = s ? (s.cons || []).join('\n') : '';
+    $('#edBooking').value = s ? s.bookingUrl : '';
+    $('#edBookingLabel').value = s ? s.bookingLabel : '';
+    $('#edAddress').value = s ? s.address : '';
+    $('#edLat').value = s && s.lat ? s.lat : '';
+    $('#edLng').value = s && s.lng ? s.lng : '';
+    $('#edMemo').value = s ? s.memo : '';
+    $$('.field.err').forEach(function (f) { f.classList.remove('err'); });
+    $('#editor').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { $('#edName').focus(); }, 120);
+  }
+
+  function saveEditor() {
+    var name = val('edName');
+    var price = Number(String(val('edPrice')).replace(/[^0-9.]/g, ''));
+    var ok = true;
+    $('#f-name').classList.toggle('err', !name);
+    if (!name) ok = false;
+    $('#f-price').classList.toggle('err', !price);
+    if (!price) ok = false;
+    if (!ok) { toast('이름과 가격을 채워 주세요', 'err'); return; }
+
+    var lat = Number(val('edLat'));
+    var lng = Number(val('edLng'));
+    if (!isFinite(lat) || Math.abs(lat) > 90) lat = 0;
+    if (!isFinite(lng) || Math.abs(lng) > 180) lng = 0;
+
+    var base = editingId ? getStay(editingId) : null;
+    var obj = {
+      id: base ? base.id : uid(),
+      name: name,
+      region: val('edRegion'),
+      type: $('#edType').value,
+      price: price,
+      priceText: val('edPriceText') || won(price) + '원',
+      room: val('edRoom'),
+      conditions: val('edConditions'),
+      closed: val('edClosed'),
+      pros: val('edPros').split('\n').map(function (x) { return x.trim(); }).filter(Boolean),
+      cons: val('edCons').split('\n').map(function (x) { return x.trim(); }).filter(Boolean),
+      bookingUrl: val('edBooking'),
+      bookingLabel: val('edBookingLabel') || '예약 페이지',
+      address: val('edAddress'),
+      lat: lat,
+      lng: lng,
+      memo: val('edMemo'),
+      liked: base ? base.liked : false,
+      visited: base ? base.visited : false,
+      updatedAt: new Date().toISOString()
+    };
+    upsertLocal(obj);
+    if (state.url) push(obj);
+    closeSheet('editor');
+    state.selected = obj.id;
+    renderAll();
+    if (map && obj.lat && obj.lng) map.setView([obj.lat, obj.lng], Math.max(map.getZoom(), 9), { animate: true });
+    toast(base ? '수정했어요' : '숙소를 추가했어요');
+  }
+
+  function geocodeAddress() {
+    var q = val('edAddress') || val('edName');
+    if (!q) { toast('주소나 이름을 먼저 넣어 주세요', 'err'); return; }
+    var btn = $('#geoBtn');
+    btn.textContent = '찾는 중…';
+    fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&q=' + encodeURIComponent(q), {
+      headers: { 'Accept': 'application/json' }
+    }).then(function (r) { return r.json(); }).then(function (arr) {
+      if (!arr || !arr.length) throw new Error('not-found');
+      $('#edLat').value = Number(arr[0].lat).toFixed(6);
+      $('#edLng').value = Number(arr[0].lon).toFixed(6);
+      toast('좌표를 채웠어요 — 지도에서 위치를 확인하세요');
+    }).catch(function () {
+      toast('주소를 찾지 못했어요. 위경도를 직접 넣어 주세요', 'err');
+    }).finally(function () {
+      btn.textContent = '📍 주소로 좌표 찾기';
+    });
+  }
+
+  /* ------------------------------------------------------------------ sync UI */
+  function openSync() {
+    $('#syUrl').value = state.url || '';
+    paintSync();
+    $('#syncSheet').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function connectSync() {
+    var raw = val('syUrl');
+    if (!raw) { toast('웹앱 주소를 넣어 주세요', 'err'); return; }
+    if (!normalizeUrl(raw)) { toast('/exec 로 끝나는 Apps Script 웹앱 주소가 아니에요', 'err'); return; }
+    setUrl(raw);
+    var btn = $('#syConnect');
+    btn.textContent = '연결 중…'; btn.disabled = true;
+    pull().then(function () {
+      paintSync(); renderAll();
+      closeSheet('syncSheet');
+      toast('시트와 연결했어요 · ' + state.stays.length + '곳');
+    }).catch(function (e) {
+      state.synced = false; paintSync();
+      toast('연결 실패: ' + (e && e.message ? e.message : '응답 없음'), 'err');
+    }).finally(function () {
+      btn.textContent = '연결하고 동기화'; btn.disabled = false;
+    });
+  }
+
+  function disconnectSync() {
+    state.url = '';
+    state.synced = false;
+    try { localStorage.removeItem(LS_URL); } catch (e) {}
+    paintSync();
+    toast('연결을 해제했어요 — 이 기기 저장으로 돌아갑니다');
+  }
+
+  /* ------------------------------------------------------------------ sheets */
+  function openSheet(id) {
+    $('#' + id).classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeSheet(id) {
+    $('#' + id).classList.add('hidden');
+    if (!$$('.backdrop:not(.hidden)').length) document.body.style.overflow = '';
+  }
+
+  /* ------------------------------------------------------------------ render */
+  function renderAll() {
+    renderFilters();
+    renderList();
+    renderPins();
+    paintSync();
+  }
+
+  /* ------------------------------------------------------------------ events */
+  function bind() {
+    $('#addBtn').addEventListener('click', function () { openEditor(null); });
+    $('#syncBtn').addEventListener('click', openSync);
+    $('#peek').addEventListener('click', function (e) {
+      if (e.target.closest('#peekClose')) return;
+      if (state.selected) openDetail(state.selected);
+    });
+    $('#peek').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (state.selected) openDetail(state.selected); }
+    });
+    $('#peekClose').addEventListener('click', function (e) { e.stopPropagation(); closePeek(); });
+
+    $('#typeFilters').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-type]'); if (!b) return;
+      state.filter.type = b.dataset.type; saveFilter(); renderFilters(); renderList(); renderPins();
+    });
+    $('#statusFilters').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-status]'); if (!b) return;
+      state.filter.status = b.dataset.status; saveFilter(); renderFilters(); renderList();
+    });
+    $('#sortSel').addEventListener('change', function (e) {
+      state.filter.sort = e.target.value; saveFilter(); renderList();
+    });
+
+    $('#list').addEventListener('click', function (e) {
+      var c = e.target.closest('.card'); if (!c) return;
+      openDetail(c.dataset.id);
+    });
+    $('#list').addEventListener('keydown', function (e) {
+      var c = e.target.closest('.card'); if (!c) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(c.dataset.id); }
+    });
+
+    document.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-close]');
+      if (c) { closeSheet(c.dataset.close); return; }
+      var bd = e.target.classList && e.target.classList.contains('backdrop') ? e.target : null;
+      if (bd) closeSheet(bd.id);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var open = $$('.backdrop:not(.hidden)');
+        if (open.length) closeSheet(open[open.length - 1].id);
+        else closePeek();
+      }
+    });
+
+    $('#edSave').addEventListener('click', saveEditor);
+    $('#geoBtn').addEventListener('click', geocodeAddress);
+    $('#syConnect').addEventListener('click', connectSync);
+    $('#syDisconnect').addEventListener('click', disconnectSync);
+    $('#edForm').addEventListener('submit', function (e) { e.preventDefault(); saveEditor(); });
+  }
+
+  /* ------------------------------------------------------------------ boot */
+  function boot() {
+    loadFilter();
+    state.stays = loadLocal();
+
+    var fromHash = readHash();
+    if (fromHash) { setUrl(fromHash); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+    else { try { state.url = normalizeUrl(localStorage.getItem(LS_URL) || ''); } catch (e) {} }
+
+    bind();
+    initMap();
+    renderAll();
+    if (map) setTimeout(function () { fitAll(true); }, 120);
+
+    if (state.url) {
+      pull().then(function () {
+        renderAll();
+        if (state.selected) selectStay(state.selected, false);
+      }).catch(function () {
+        state.synced = false; paintSync();
+        toast('시트에 연결하지 못했어요 — 이 기기 데이터로 보여드릴게요', 'err');
+      });
+    }
+
+    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
